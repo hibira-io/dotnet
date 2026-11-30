@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Waiting rooms: `Hibira:WaitingRoom:FailOpen` (off by default) lets visitors without a pass through when the Hibira waiting page can't be reached (timeout, network error or 5xx, checked with a 1.5 s timeout and cached 15 s). `context.IsWaitingRoomFailOpen()` marks those requests; `WaitingRoom.ReachableAsync()` is the check on its own.
 
