@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Waiting rooms: `Hibira:WaitingRoom:FailOpen` (off by default) lets visitors without a pass through when the Hibira waiting page can't be reached (timeout, network error or 5xx, checked with a 1.5 s timeout and cached 15 s). `context.IsWaitingRoomFailOpen()` marks those requests; `WaitingRoom.ReachableAsync()` is the check on its own.
+
 ## 0.3.1
 
 - Fix: API requests are signed over the decoded path, as the server checks them, so Chat API IDs with a space or `/` no longer answer 401.

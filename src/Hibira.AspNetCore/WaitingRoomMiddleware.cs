@@ -32,6 +32,15 @@ public sealed class HibiraWaitingRoomOptions
 
     /// <summary>The previous app secret, still accepted during a secret rotation.</summary>
     public string? PreviousSecret { get; set; }
+
+    /// <summary>
+    /// Lets visitors without a pass through when the waiting page can't be
+    /// reached (timeout, network error or 5xx). Off by default.
+    /// </summary>
+    public bool FailOpen { get; set; }
+
+    /// <summary>How long the fail-open check waits for the waiting page, in seconds.</summary>
+    public double FailOpenTimeoutSeconds { get; set; } = 1.5;
 }
 
 /// <summary>Adds waiting rooms to the request pipeline.</summary>
@@ -39,6 +48,9 @@ public static class HibiraWaitingRoomExtensions
 {
     /// <summary>The <see cref="HttpContext.Items"/> key of the <see cref="WaitingRoomPass"/>.</summary>
     public const string ItemKey = "hibira.pass";
+
+    /// <summary>The <see cref="HttpContext.Items"/> key set to true when a request was let in by fail-open.</summary>
+    public const string FailOpenItemKey = "hibira.fail_open";
 
     /// <summary>
     /// Enforces <see cref="RequireWaitingRoomAttribute"/> and
@@ -76,6 +88,11 @@ public static class HibiraWaitingRoomExtensions
     /// <param name="context">The request.</param>
     public static WaitingRoomPass? GetWaitingRoomPass(this HttpContext context) =>
         context.Items.TryGetValue(ItemKey, out var pass) ? pass as WaitingRoomPass : null;
+
+    /// <summary>True when the request was let in without a pass because the waiting page was down.</summary>
+    /// <param name="context">The request.</param>
+    public static bool IsWaitingRoomFailOpen(this HttpContext context) =>
+        context.Items.TryGetValue(FailOpenItemKey, out var v) && v is true;
 
     /// <summary>
     /// Checks the request. Returns true to let it through (the pass is then in
@@ -128,6 +145,15 @@ public static class HibiraWaitingRoomExtensions
             return true;
         }
 
+        var host = options.Host ?? (hibira.UseTls ? "https://" : "http://") + hibira.Host
+            + (hibira.EffectivePort == (hibira.UseTls ? 443 : 80) ? "" : ":" + hibira.EffectivePort);
+        if (options.FailOpen && !await WaitingRoom.ReachableAsync(hibira.Key, room, host,
+                TimeSpan.FromSeconds(options.FailOpenTimeoutSeconds), context.RequestAborted))
+        {
+            context.Items[FailOpenItemKey] = true;
+            return true;
+        }
+
         response.Headers.CacheControl = "no-store";
         if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method))
         {
@@ -135,8 +161,6 @@ public static class HibiraWaitingRoomExtensions
             await response.WriteAsJsonAsync(new { error = "waiting_room", message = "join the waiting room first" });
             return false;
         }
-        var host = options.Host ?? (hibira.UseTls ? "https://" : "http://") + hibira.Host
-            + (hibira.EffectivePort == (hibira.UseTls ? 443 : 80) ? "" : ":" + hibira.EffectivePort);
         response.Redirect(WaitingRoom.Url(hibira.Key, room, clean, host, options.Lang));
         return false;
     }

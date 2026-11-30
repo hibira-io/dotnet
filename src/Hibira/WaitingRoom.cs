@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -26,6 +27,61 @@ public static class WaitingRoom
     public const string DefaultHost = "https://ws.hibira.io";
 
     private const string Purpose = "hibira-waitroom-pass.";
+
+    private static readonly TimeSpan ProbeCache = TimeSpan.FromSeconds(15);
+    private static readonly ConcurrentDictionary<string, (bool Up, DateTimeOffset Until)> Probes = new();
+    private static readonly HttpClient ProbeClient = new() { Timeout = Timeout.InfiniteTimeSpan };
+
+    /// <summary>
+    /// Returns the HTTP status of a GET to a URL within a timeout, or throws on
+    /// a network error or timeout. Null uses a shared <see cref="HttpClient"/>;
+    /// replace it in tests.
+    /// </summary>
+    public static Func<string, TimeSpan, CancellationToken, Task<int>>? Probe { get; set; }
+
+    /// <summary>
+    /// True when the room's status URL answers below 500 within
+    /// <paramref name="timeout"/> (1.5 s by default). The answer is kept for
+    /// 15 seconds per room. Used for fail-open: when it is false, visitors can
+    /// be let in without a pass.
+    /// </summary>
+    /// <param name="appKey">The app key.</param>
+    /// <param name="room">The room.</param>
+    /// <param name="host">The waiting page origin; null means https://ws.hibira.io.</param>
+    /// <param name="timeout">How long to wait; null means 1.5 seconds.</param>
+    /// <param name="cancellationToken">Cancels the check.</param>
+    public static async Task<bool> ReachableAsync(string appKey, string room, string? host = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    {
+        var url = (host ?? DefaultHost).TrimEnd('/') + "/waitroom/" + Uri.EscapeDataString(appKey) + "/" + Uri.EscapeDataString(room);
+        var now = DateTimeOffset.UtcNow;
+        if (Probes.TryGetValue(url, out var cached) && now < cached.Until) return cached.Up;
+        bool up;
+        try
+        {
+            var limit = timeout ?? TimeSpan.FromSeconds(1.5);
+            var status = await (Probe ?? DefaultProbe)(url, limit, cancellationToken).ConfigureAwait(false);
+            up = status < 500;
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            up = false;
+        }
+        Probes[url] = (up, now + ProbeCache);
+        return up;
+    }
+
+    /// <summary>Forgets the cached reachability checks (for tests).</summary>
+    public static void ForgetProbes() => Probes.Clear();
+
+    private static async Task<int> DefaultProbe(string url, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(timeout);
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.Accept.ParseAdd("application/json");
+        using var res = await ProbeClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+        return (int)res.StatusCode;
+    }
 
     /// <summary>
     /// Returns the pass's claims, or null when it is missing, forged, expired,

@@ -250,6 +250,13 @@ queue number may check out once, record `pass.TicketId` and refuse a repeat.
 `Hibira.WaitingRoom.VerifyPass(token, secret, "presale")` checks a pass
 anywhere.
 
+Set `Hibira:WaitingRoom:FailOpen` to `true` to let visitors without a pass
+through when the waiting page can't be reached. Before sending a visitor to
+the queue, the room's status URL is checked (`FailOpenTimeoutSeconds`, 1.5 by
+default, cached for 15 s); a timeout, network error or 5xx lets the request
+through with `context.IsWaitingRoomFailOpen()` true and no pass. It is off by
+default, so the queue stays strict unless you choose availability over order.
+
 ## The HTTP API on its own
 
 ```csharp
@@ -355,6 +362,6 @@ Service。從 SignalR 移轉時,只要把 `Hub` 換成 `HibiraHub`、`MapHub` �
 `AddDistributedConnectionStore()`;要即時得知斷線,請在 Hibira 主控台設定
 channel_vacated webhook 並 `MapHibiraWebhooks`。
 
-等候室(waiting room):`app.UseHibiraWaitingRoom()` 加上 `.RequireWaitingRoom("presale")`(或 `[RequireWaitingRoom]`),沒有 pass 的訪客會被導到 Hibira 託管的排隊頁,輪到時帶著簽名 pass 回來並存成 HttpOnly cookie。
+等候室(waiting room):`app.UseHibiraWaitingRoom()` 加上 `.RequireWaitingRoom("presale")`(或 `[RequireWaitingRoom]`),沒有 pass 的訪客會被導到 Hibira 託管的排隊頁,輪到時帶著簽名 pass 回來並存成 HttpOnly cookie。設定 `Hibira:WaitingRoom:FailOpen = true` 後，若 Hibira 排隊頁連不上（逾時、網路錯誤或 5xx），訪客會直接放行（`IsWaitingRoomFailOpen()`），預設關閉。
 
 Chat API:`hibira.PutConversationAsync`、`SendMessageAsync`、`ListMessagesAsync`、`MarkReadAsync` 等擴充方法,其他路由用 `ChatAsync`。Live Chat:設定 `Hibira:LiveChat:Workspace` 與 `IdentitySecret` 後注入 `HibiraLiveChat`,`ScriptTag(userId, name, email)` 會輸出含簽名(HMAC-SHA256)的 widget script,讓已登入使用者在收件匣顯示為已驗證訪客。
