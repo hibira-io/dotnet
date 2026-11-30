@@ -130,4 +130,73 @@ public sealed class WaitingRoomTests : IAsyncLifetime
         Assert.Contains("/wait/app-key/vip?", (await Send(HttpMethod.Get, "/vip/1")).Headers.Location!.OriginalString);
         Assert.Equal("vip #7", await (await Send(HttpMethod.Get, "/vip/1", $"hibira_wr_vip={Fresh("vip")}")).Content.ReadAsStringAsync());
     }
+
+    private static async Task<(WebApplication App, HttpClient Http)> FailOpenApp(string key)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        builder.Services.AddHibira(o =>
+        {
+            o.AppId = "1";
+            o.Key = key;
+            o.Secret = Secret;
+        });
+        builder.Services.Configure<HibiraWaitingRoomOptions>(o => o.FailOpen = true);
+        var app = builder.Build();
+        app.UseHibiraWaitingRoom("/drop", "presale");
+        app.MapGet("/drop/{id}", (HttpContext c) => $"in {c.IsWaitingRoomFailOpen()} {c.GetWaitingRoomPass()?.Number}");
+        app.MapPost("/drop/{id}", (HttpContext c) => $"bought {c.IsWaitingRoomFailOpen()}");
+        await app.StartAsync();
+        return (app, app.GetTestServer().CreateClient());
+    }
+
+    [Fact]
+    public async Task FailOpenLetsVisitorsInWhenTheWaitingPageIsDown()
+    {
+        var calls = new List<(string, TimeSpan)>();
+        WaitingRoom.Probe = (url, timeout, _) =>
+        {
+            calls.Add((url, timeout));
+            return Task.FromResult(522);
+        };
+        try
+        {
+            var (app, http) = await FailOpenApp("key-down");
+            await using var _ = app;
+            Assert.Equal("in True ", await http.GetStringAsync("/drop/1"));
+            var post = await http.PostAsync("/drop/1", null);
+            Assert.Equal("bought True", await post.Content.ReadAsStringAsync());
+            Assert.Equal(new[] { ("https://ws.hibira.io/waitroom/key-down/presale", TimeSpan.FromSeconds(1.5)) }, calls);
+        }
+        finally
+        {
+            WaitingRoom.Probe = null;
+            WaitingRoom.ForgetProbes();
+        }
+    }
+
+    [Fact]
+    public async Task FailOpenKeepsTheQueueWhenUpAndTreatsErrorsAsDown()
+    {
+        try
+        {
+            WaitingRoom.Probe = (_, _, _) => Task.FromResult(200);
+            var (up, upHttp) = await FailOpenApp("key-up");
+            await using (up)
+            {
+                var res = await upHttp.SendAsync(new HttpRequestMessage(HttpMethod.Get, "/drop/1"));
+                Assert.Equal(HttpStatusCode.Redirect, res.StatusCode);
+            }
+            WaitingRoom.Probe = (_, _, _) => throw new TaskCanceledException("timed out");
+            Assert.False(await WaitingRoom.ReachableAsync("key-err", "presale"));
+            WaitingRoom.Probe = (_, _, _) => throw new InvalidOperationException("not called");
+            Assert.Equal(HttpStatusCode.Redirect, (await Send(HttpMethod.Get, "/drop/1")).StatusCode);
+        }
+        finally
+        {
+            WaitingRoom.Probe = null;
+            WaitingRoom.ForgetProbes();
+        }
+    }
 }
