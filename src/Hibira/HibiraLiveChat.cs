@@ -4,7 +4,7 @@ using System.Text;
 namespace Hibira;
 
 /// <summary>
-/// Hibira Live Chat (https://chat.hibira.io) on your pages. With an identity
+/// Hibira Live Chat (https://hibira.io/live-chat) on your pages. With an identity
 /// secret (Live Chat › Settings › Widget › Verified visitors), signed-in users
 /// chat as themselves: their ID is signed with HMAC-SHA256, so the inbox shows
 /// their name and email and nobody can pretend to be them.
@@ -12,7 +12,7 @@ namespace Hibira;
 public sealed class HibiraLiveChat
 {
     /// <summary>The widget script.</summary>
-    public const string ScriptUrl = "https://chat.hibira.io/w/v1.js";
+    public const string ScriptUrl = "https://api.hibira.io/live-chat/w/v1.js";
 
     /// <summary>Creates the helper for a workspace, with an optional identity secret.</summary>
     public HibiraLiveChat(string? workspace, string? identitySecret = null)
