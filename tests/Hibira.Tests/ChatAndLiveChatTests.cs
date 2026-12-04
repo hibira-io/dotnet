@@ -79,12 +79,12 @@ public class ChatAndLiveChatTests
         Assert.Throws<ArgumentException>(() => HibiraLiveChat.UserHash("", "1"));
 
         Assert.Equal("", new HibiraLiveChat(null).ScriptTag());
-        Assert.Equal("<script src=\"https://chat.hibira.io/w/v1.js\" data-workspace=\"ws_1\" async></script>", new HibiraLiveChat("ws_1").ScriptTag("7", "A"));
+        Assert.Equal("<script src=\"https://api.hibira.io/live-chat/w/v1.js\" data-workspace=\"ws_1\" async></script>", new HibiraLiveChat("ws_1").ScriptTag("7", "A"));
 
         var chat = new HibiraLiveChat("ws_1", "lcid_s");
         var hash = HibiraLiveChat.UserHash("lcid_s", "7");
         Assert.Equal(
-            "<script src=\"https://chat.hibira.io/w/v1.js\" data-workspace=\"ws_1\" data-user-id=\"7\" data-user-hash=\"" + hash
+            "<script src=\"https://api.hibira.io/live-chat/w/v1.js\" data-workspace=\"ws_1\" data-user-id=\"7\" data-user-hash=\"" + hash
             + "\" data-user-name=\"Aiko &quot;A&quot; &lt;B&gt;\" data-user-email=\"aiko@example.com\" nonce=\"n1\" async></script>",
             chat.ScriptTag("7", "Aiko \"A\" <B>", "aiko@example.com", "n1"));
         Assert.Equal(hash, chat.Identity("7")!["hash"]);
